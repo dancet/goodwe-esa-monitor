@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from pymodbus.client import AsyncModbusTcpClient
 import uvicorn
 
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
 CONFIG_PATH = Path(os.environ.get("DATA_DIR", ".")) / "inverter_config.json"
 POLL_INTERVAL_MIN = 5
 _TZ = zoneinfo.ZoneInfo(os.environ.get("TZ", "Australia/Brisbane"))
@@ -529,17 +531,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/")
 async def index():
-    return FileResponse("templates/index.html")
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/settings")
 async def settings_page():
-    return FileResponse("templates/settings.html")
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.websocket("/ws")

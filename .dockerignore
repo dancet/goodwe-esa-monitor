@@ -1,0 +1,17 @@
+.git
+.claude
+.env
+inverter_config.json
+__pycache__
+*.pyc
+
+# Frontend deps and generated assets
+frontend/node_modules
+frontend/dist
+static
+
+# Not needed in the image
+macos/.build
+macos/build
+docs
+*.png
