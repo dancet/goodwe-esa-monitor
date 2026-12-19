@@ -94,12 +94,6 @@ function StatCard({
   )
 }
 
-// Shared column tracks so the header and every row line up at all widths.
-// Mobile: Time | SoC | Solar | Battery | Grid | Load (single line, no wrap).
-// Desktop adds Temp and the date in the first column.
-const CONSOLE_GRID =
-  'grid grid-cols-[2.1fr_1.75fr_3.35fr_3.85fr_3.45fr_3.15fr] items-center gap-x-1 sm:grid-cols-[9.5rem_2.75rem_3.25rem_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.05fr)_minmax(0,1fr)] sm:gap-x-3'
-
 function ConsoleRow({
   reading,
   isLatest,
@@ -119,44 +113,65 @@ function ConsoleRow({
   const gridPower = d.ac_active_power || 0
   const hasLoad = d.total_load_power !== undefined
   const loadPower = d.total_load_power || 0
+  const pvText = hasPv ? `${fmtW(pvTotal)}W` : '?'
+  const socText = hasSoc ? `${d.battery_soc!.toFixed(0)}%` : '?'
+  const tempText = hasTemp ? `${d.bms_temperature!.toFixed(0)}°C` : '?°C'
+  const loadText = hasLoad ? `${fmtW(loadPower)}W` : '?'
 
   let battNode: React.ReactNode
   if (d.ibattery !== undefined && Math.abs(battCurrent) > 0.5) {
-    if (battCurrent > 0) {
-      battNode = (
-        <span
-          className="font-medium text-orange-400"
-          title={`Discharging ${fmtW(Math.abs(battPower))} W`}
-        >
-          ↓{fmtW(Math.abs(battPower))}W
+    const discharging = battCurrent > 0
+    const text = `${fmtW(Math.abs(battPower))}W`
+    battNode = (
+      <span
+        className={cn(
+          'font-medium',
+          discharging ? 'text-orange-400' : 'text-emerald-400',
+        )}
+        title={`${discharging ? 'Discharging' : 'Charging'} ${text}`}
+      >
+        <span className="lg:hidden">
+          {discharging ? '\u2193' : '\u2191'}
+          {text}
         </span>
-      )
-    } else {
-      battNode = (
-        <span
-          className="font-medium text-emerald-400"
-          title={`Charging ${fmtW(Math.abs(battPower))} W`}
-        >
-          ↑{fmtW(Math.abs(battPower))}W
+        <span className="hidden lg:inline">
+          {discharging ? '\u2b07\ufe0f Discharge ' : '\u2b06\ufe0f Charge '}
+          {text}
         </span>
-      )
-    }
+      </span>
+    )
   } else if (d.pbattery !== undefined) {
-    battNode = <span className="text-zinc-500">Idle</span>
+    battNode = (
+      <span className="text-zinc-500">
+        <span className="lg:hidden">Idle</span>
+        <span className="hidden lg:inline">⏸ Idle</span>
+      </span>
+    )
   } else {
-    battNode = <span className="text-zinc-500">?</span>
+    battNode = (
+      <span className="text-zinc-500">
+        <span className="lg:hidden">?</span>
+        <span className="hidden lg:inline">? Battery</span>
+      </span>
+    )
   }
 
   let gridNode: React.ReactNode
   if (!hasGrid) {
-    gridNode = <span className="text-zinc-500">?</span>
+    gridNode = (
+      <span className="text-zinc-500">
+        <span className="lg:hidden">?</span>
+        <span className="hidden lg:inline">? Grid</span>
+      </span>
+    )
   } else if (gridPower > 0) {
     gridNode = (
       <span
         className="font-medium text-sky-400"
         title={`Exporting ${fmtW(gridPower)} W`}
       >
-        ↗{fmtW(gridPower)}W
+        <span className="lg:hidden">↗{fmtW(gridPower)}W</span>
+        <span className="hidden lg:inline">↗️ Export +{fmtW(gridPower)}W</span>
       </span>
     )
   } else if (gridPower < 0) {
@@ -165,65 +180,68 @@ function ConsoleRow({
         className="font-medium text-violet-300"
         title={`Importing ${fmtW(Math.abs(gridPower))} W`}
       >
-        ↙{fmtW(Math.abs(gridPower))}W
+        <span className="lg:hidden">↙{fmtW(Math.abs(gridPower))}W</span>
+        <span className="hidden lg:inline">
+          ↙️ Import {fmtW(Math.abs(gridPower))}W
+        </span>
       </span>
     )
   } else {
-    gridNode = <span className="font-medium text-zinc-300">0W</span>
+    gridNode = (
+      <span className="font-medium text-zinc-300">
+        <span className="lg:hidden">0W</span>
+        <span className="hidden lg:inline">↗️ Grid 0W</span>
+      </span>
+    )
   }
 
   return (
     <div
       className={cn(
-        CONSOLE_GRID,
-        'border-b border-white/[0.06] px-2.5 py-1.5 font-mono text-[10.5px] leading-5 text-zinc-300 transition-colors last:border-b-0 hover:bg-white/[0.04] min-[360px]:text-[11px] sm:px-4 sm:text-xs',
+        'flex items-center gap-x-2 overflow-hidden border-b border-white/[0.06] px-2.5 py-1.5 font-mono text-[10.5px] leading-5 whitespace-nowrap text-zinc-300 transition-colors last:border-b-0 hover:bg-white/[0.04] min-[360px]:text-[11px] lg:gap-x-3 lg:px-4 lg:text-xs',
         isLatest && 'bg-white/[0.035]',
       )}
     >
-      <span className="whitespace-nowrap tabular-nums text-zinc-500">
-        <span className="sm:hidden">{reading.timestamp.slice(0, 5)}</span>
-        <span className="hidden sm:inline">
+      <span className="shrink-0 tabular-nums text-zinc-500">
+        <span className="lg:hidden">{reading.timestamp.slice(0, 5)}</span>
+        <span className="hidden lg:inline">
           {reading.date ? reading.date + ' ' : ''}
           {reading.timestamp}
         </span>
       </span>
-      <span
-        className={cn(
-          'text-right whitespace-nowrap tabular-nums',
-          hasSoc ? 'font-medium text-emerald-400' : 'text-zinc-500',
-        )}
-      >
-        {hasSoc ? `${d.battery_soc!.toFixed(0)}%` : '?'}
+      <span className="shrink-0 tabular-nums">
+        <span aria-hidden>🔋</span>{' '}
+        <span
+          className={cn(
+            hasSoc ? 'font-medium text-emerald-400' : 'text-zinc-500',
+          )}
+        >
+          {socText}
+        </span>
+        <span className="hidden text-zinc-500 lg:inline"> {tempText}</span>
       </span>
-      <span
-        className={cn(
-          'hidden text-right whitespace-nowrap tabular-nums sm:block',
-          hasTemp ? 'text-zinc-400' : 'text-zinc-500',
-        )}
-      >
-        {hasTemp ? `${d.bms_temperature!.toFixed(0)}°C` : '?°C'}
+      <span className="shrink-0 tabular-nums">
+        <span aria-hidden>☀️</span>
+        <span className="hidden lg:inline"> PV</span>{' '}
+        <span
+          className={cn(
+            hasPv ? 'font-medium text-amber-400' : 'text-zinc-500',
+          )}
+        >
+          {pvText}
+        </span>
       </span>
-      <span
-        className={cn(
-          'text-right whitespace-nowrap tabular-nums',
-          hasPv ? 'font-medium text-amber-400' : 'text-zinc-500',
-        )}
-      >
-        {hasPv ? `${fmtW(pvTotal)}W` : '?'}
-      </span>
-      <span className="text-right whitespace-nowrap tabular-nums">
-        {battNode}
-      </span>
-      <span className="text-right whitespace-nowrap tabular-nums">
-        {gridNode}
-      </span>
-      <span
-        className={cn(
-          'text-right whitespace-nowrap tabular-nums',
-          hasLoad ? 'font-medium text-fuchsia-300' : 'text-zinc-500',
-        )}
-      >
-        {hasLoad ? `${fmtW(loadPower)}W` : '?'}
+      <span className="shrink-0 tabular-nums">{battNode}</span>
+      <span className="shrink-0 tabular-nums">{gridNode}</span>
+      <span className="shrink-0 tabular-nums">
+        <span aria-hidden>🏠</span>{' '}
+        <span
+          className={cn(
+            hasLoad ? 'font-medium text-fuchsia-300' : 'text-zinc-500',
+          )}
+        >
+          {loadText}
+        </span>
       </span>
     </div>
   )
@@ -327,25 +345,6 @@ function ConsolePanel({
         onScroll={handleScroll}
         className="console-scroll h-[360px] overflow-y-auto sm:h-[440px] lg:h-[500px]"
       >
-        {readings.length > 0 && (
-          <div
-            className={cn(
-              CONSOLE_GRID,
-              'sticky top-0 z-10 border-b border-white/10 bg-zinc-950/95 px-2.5 py-2 text-[10px] font-medium tracking-wider text-zinc-500 uppercase backdrop-blur sm:px-4',
-            )}
-          >
-            <span>
-              <span className="sm:hidden">Time</span>
-              <span className="hidden sm:inline">Date / time</span>
-            </span>
-            <span className="text-right">SoC</span>
-            <span className="hidden text-right sm:block">Temp</span>
-            <span className="text-right">Solar</span>
-            <span className="text-right">Battery</span>
-            <span className="text-right">Grid</span>
-            <span className="text-right">Load</span>
-          </div>
-        )}
         {readings.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-zinc-500">
             {paused ? (
