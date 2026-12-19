@@ -20,10 +20,21 @@ Open http://localhost:8765 in your browser.
 
 ---
 
-## Development (build from source)
+## Local development
+
+The web UI is a React + Tailwind + shadcn/ui app in `frontend/`. Vite builds it into `static/`, which `web_app.py` serves.
 
 ```bash
-cd docker
+pnpm --dir frontend install   # first time only
+pnpm --dir frontend build
+python3 web_app.py
+```
+
+Then open http://localhost:8765. For frontend hot reload, leave `python3 web_app.py` running and start `pnpm --dir frontend dev` in a second terminal — Vite serves the UI on http://localhost:5173 and proxies `/api` and `/ws` to port 8765.
+
+## Docker (build from source)
+
+```bash
 docker compose -f docker-compose.dev.yml up -d --build
 ```
 
