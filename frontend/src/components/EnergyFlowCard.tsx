@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from 'cn'
 import {
   Activity,
@@ -41,6 +41,33 @@ interface Branch {
   colorClass: string
 }
 
+interface NodeBox {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  cx: number
+  cy: number
+}
+
+interface Geometry {
+  w: number
+  h: number
+  solar: NodeBox
+  battery: NodeBox
+  grid: NodeBox
+  house: NodeBox
+}
+
+function sameBox(a: NodeBox, b: NodeBox) {
+  return (
+    a.left === b.left &&
+    a.top === b.top &&
+    a.right === b.right &&
+    a.bottom === b.bottom
+  )
+}
+
 /** Dots travel 24px per animation cycle; faster for larger flows. */
 function flowDuration(amount: number) {
   const speed = 18 + Math.min(65, amount / 90)
@@ -54,6 +81,7 @@ function FlowNode({
   value,
   sub,
   className,
+  nodeRef,
 }: {
   label: string
   icon: React.ReactNode
@@ -61,22 +89,26 @@ function FlowNode({
   value: string
   sub: string
   className?: string
+  nodeRef: RefObject<HTMLDivElement | null>
 }) {
   return (
     <div
+      ref={nodeRef}
       className={cn(
-        'absolute z-10 w-[118px] rounded-lg border bg-background px-2.5 py-1.5 shadow-sm sm:w-[136px]',
+        'absolute z-10 w-[118px] rounded-lg border bg-background px-2.5 py-1 shadow-sm sm:w-[136px]',
         className,
       )}
     >
-      <div className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+      <div className="flex items-center gap-1 text-[10px] leading-4 font-medium tracking-wider text-muted-foreground uppercase">
         <span className={accent}>{icon}</span>
         {label}
       </div>
-      <div className="mt-0.5 text-sm font-semibold tabular-nums sm:text-base">
+      <div className="text-sm leading-4 font-semibold tabular-nums">
         {value}
       </div>
-      <div className="truncate text-[10px] text-muted-foreground">{sub}</div>
+      <div className="truncate text-[10px] leading-3.5 text-muted-foreground">
+        {sub}
+      </div>
     </div>
   )
 }
@@ -91,20 +123,62 @@ export function EnergyFlowCard({
   paused,
 }: EnergyFlowCardProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
+  const solarRef = useRef<HTMLDivElement>(null)
+  const batteryRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const houseRef = useRef<HTMLDivElement>(null)
+  const [geometry, setGeometry] = useState<Geometry | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+
     const update = () => {
-      const rect = el.getBoundingClientRect()
-      const w = Math.round(rect.width)
-      const h = Math.round(rect.height)
-      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+      const cr = el.getBoundingClientRect()
+      const w = Math.round(cr.width)
+      const h = Math.round(cr.height)
+      const read = (ref: RefObject<HTMLDivElement | null>): NodeBox | null => {
+        const r = ref.current?.getBoundingClientRect()
+        if (!r) return null
+        const left = r.left - cr.left
+        const top = r.top - cr.top
+        return {
+          left,
+          top,
+          right: r.right - cr.left,
+          bottom: r.bottom - cr.top,
+          cx: left + r.width / 2,
+          cy: top + r.height / 2,
+        }
+      }
+      const solar = read(solarRef)
+      const battery = read(batteryRef)
+      const grid = read(gridRef)
+      const house = read(houseRef)
+      if (!solar || !battery || !grid || !house) return
+
+      setGeometry((prev) => {
+        if (
+          prev &&
+          prev.w === w &&
+          prev.h === h &&
+          sameBox(prev.solar, solar) &&
+          sameBox(prev.battery, battery) &&
+          sameBox(prev.grid, grid) &&
+          sameBox(prev.house, house)
+        ) {
+          return prev
+        }
+        return { w, h, solar, battery, grid, house }
+      })
     }
+
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
+    for (const ref of [solarRef, batteryRef, gridRef, houseRef]) {
+      if (ref.current) ro.observe(ref.current)
+    }
     return () => ro.disconnect()
   }, [])
 
@@ -168,17 +242,22 @@ export function EnergyFlowCard({
   const batteryAccent =
     batteryState === 'discharging' ? DISCHARGE_COLOR : CHARGE_COLOR
 
-  const w = size.w
-  const h = size.h
-  const cx = w / 2
-  const cy = h / 2
+  const d = geometry
+  const cx = d ? d.w / 2 : 0
+  const cy = d ? d.h / 2 : 0
+  const GAP = 6
 
   const branches: Branch[] = []
-  if (w > 0 && h > 0) {
+  if (d) {
+    const solarEnd = d.solar.bottom + GAP
+    const batteryEnd = d.battery.top - GAP
+    const gridEnd = d.grid.right + GAP
+    const houseEnd = d.house.left - GAP
+
     branches.push(
       {
         id: 'solar',
-        d: `M ${cx} 0 L ${cx} ${cy}`,
+        d: `M ${d.solar.cx} ${solarEnd} L ${cx} ${cy}`,
         active: pvAmount > 0.5,
         amount: pvAmount,
         colorClass: SOLAR_COLOR,
@@ -187,8 +266,8 @@ export function EnergyFlowCard({
         id: 'battery',
         d:
           batteryState === 'charging'
-            ? `M ${cx} ${cy} L ${cx} ${h}`
-            : `M ${cx} ${h} L ${cx} ${cy}`,
+            ? `M ${cx} ${cy} L ${d.battery.cx} ${batteryEnd}`
+            : `M ${d.battery.cx} ${batteryEnd} L ${cx} ${cy}`,
         active: batteryFlowing,
         amount: batteryWatts,
         colorClass:
@@ -199,15 +278,15 @@ export function EnergyFlowCard({
       {
         id: 'grid',
         d: gridImporting
-          ? `M 0 ${cy} L ${cx} ${cy}`
-          : `M ${cx} ${cy} L 0 ${cy}`,
+          ? `M ${gridEnd} ${d.grid.cy} L ${cx} ${cy}`
+          : `M ${cx} ${cy} L ${gridEnd} ${d.grid.cy}`,
         active: gridAmount > 0.5,
         amount: gridAmount,
         colorClass: gridImporting ? IMPORT_COLOR : EXPORT_COLOR,
       },
       {
         id: 'house',
-        d: `M ${cx} ${cy} L ${w} ${cy}`,
+        d: `M ${cx} ${cy} L ${houseEnd} ${d.house.cy}`,
         active: loadAmount > 0.5,
         amount: loadAmount,
         colorClass: HOUSE_COLOR,
@@ -229,14 +308,14 @@ export function EnergyFlowCard({
       <CardContent className="flex flex-1 flex-col px-4">
         <div
           ref={containerRef}
-          className="relative min-h-[260px] w-full flex-1 sm:min-h-[240px] xl:min-h-[200px]"
+          className="relative min-h-[290px] w-full flex-1 sm:min-h-[250px] xl:min-h-[210px]"
         >
-          {w > 0 && h > 0 && (
+          {d && (
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-visible"
-              width={w}
-              height={h}
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+              width={d.w}
+              height={d.h}
             >
               {branches.map((branch) => (
                 <g key={branch.id} className={branch.colorClass}>
@@ -294,6 +373,7 @@ export function EnergyFlowCard({
                   : 'No output'
             }
             className="top-0 left-1/2 -translate-x-1/2"
+            nodeRef={solarRef}
           />
           <FlowNode
             label="Battery"
@@ -302,6 +382,7 @@ export function EnergyFlowCard({
             value={batteryValue}
             sub={batterySub}
             className="bottom-0 left-1/2 -translate-x-1/2"
+            nodeRef={batteryRef}
           />
           <FlowNode
             label="Grid"
@@ -310,6 +391,7 @@ export function EnergyFlowCard({
             value={gridValue}
             sub={gridSub}
             className="top-1/2 left-0 -translate-y-1/2"
+            nodeRef={gridRef}
           />
           <FlowNode
             label="House"
@@ -324,6 +406,7 @@ export function EnergyFlowCard({
                   : 'No load'
             }
             className="top-1/2 right-0 -translate-y-1/2"
+            nodeRef={houseRef}
           />
         </div>
       </CardContent>
