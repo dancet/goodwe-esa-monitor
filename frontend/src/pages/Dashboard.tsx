@@ -6,6 +6,8 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   BatteryCharging,
+  ChevronDown,
+  ChevronUp,
   House,
   Loader2,
   Pause,
@@ -393,6 +395,21 @@ function ConsolePanel({
 
 export function Dashboard({ readings, connected, paused }: DashboardProps) {
   const latest = readings[readings.length - 1]
+  const [overviewCollapsed, setOverviewCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('overview-collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('overview-collapsed', String(overviewCollapsed))
+    } catch {
+      // Ignore unavailable storage (private mode etc.).
+    }
+  }, [overviewCollapsed])
 
   const soc = lastValue(readings, 'battery_soc')
   const temp = lastValue(readings, 'bms_temperature')
@@ -424,7 +441,7 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
   const socPct = soc === undefined ? 0 : Math.max(0, Math.min(100, soc))
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Dashboard</h1>
@@ -432,20 +449,41 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
             Live energy flow from your inverter
           </p>
         </div>
-        {latest && (
-          <p className="font-mono text-xs text-muted-foreground">
-            Last update{' '}
-            <span className="text-foreground">
-              {latest.date ? latest.date + ' ' : ''}
-              {latest.timestamp}
-            </span>
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {latest && (
+            <p className="font-mono text-xs text-muted-foreground">
+              Last update{' '}
+              <span className="text-foreground">
+                {latest.date ? latest.date + ' ' : ''}
+                {latest.timestamp}
+              </span>
+            </p>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden lg:inline-flex"
+            onClick={() => setOverviewCollapsed((collapsed) => !collapsed)}
+            aria-expanded={!overviewCollapsed}
+            aria-controls="overview-section"
+          >
+            {overviewCollapsed ? (
+              <ChevronDown className="size-3.5" />
+            ) : (
+              <ChevronUp className="size-3.5" />
+            )}
+            {overviewCollapsed ? 'Show overview' : 'Hide overview'}
+          </Button>
+        </div>
       </div>
 
       <section
+        id="overview-section"
         aria-label="Current overview"
-        className="grid grid-cols-1 gap-4 xl:grid-cols-12"
+        className={cn(
+          'order-2 grid grid-cols-1 gap-4 lg:order-1 xl:grid-cols-12',
+          overviewCollapsed && 'lg:hidden',
+        )}
       >
         <div className="xl:col-span-6">
           <EnergyFlowCard
@@ -586,7 +624,7 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
         </div>
       </section>
 
-      <section aria-label="Live updates">
+      <section aria-label="Live updates" className="order-1 lg:order-2">
         <ConsolePanel
           readings={readings}
           connected={connected}
@@ -594,7 +632,7 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
         />
       </section>
 
-      <div className="flex items-center justify-center pb-2">
+      <div className="order-last flex items-center justify-center pb-2">
         <Badge variant="ghost" className="text-muted-foreground">
           <span className="font-mono text-[11px]">
             {paused
