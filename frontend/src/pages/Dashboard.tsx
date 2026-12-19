@@ -53,38 +53,52 @@ function StatCard({
   children?: React.ReactNode
   footer: React.ReactNode
 }) {
+  const footerText = typeof footer === 'string' ? footer : undefined
   return (
-    <Card className="gap-3 py-5">
-      <CardContent className="flex flex-col gap-3 px-5">
+    <Card className="gap-0 py-3.5">
+      <CardContent className="flex flex-col gap-1.5 px-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+          <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
             {label}
           </span>
           <span
             className={cn(
-              'flex size-8 items-center justify-center rounded-lg',
+              'flex size-7 items-center justify-center rounded-md',
               accent,
             )}
           >
             {icon}
           </span>
         </div>
-        <div className="flex items-baseline gap-1">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums">
-            {value}
-          </span>
-          {unit && (
-            <span className="text-sm font-normal text-muted-foreground">
-              {unit}
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="flex shrink-0 items-baseline gap-1">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums">
+              {value}
             </span>
-          )}
+            {unit && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {unit}
+              </span>
+            )}
+          </div>
+          <p
+            className="min-w-0 truncate text-right text-[11px] text-muted-foreground"
+            title={footerText}
+          >
+            {footer}
+          </p>
         </div>
         {children}
-        <p className="text-xs text-muted-foreground">{footer}</p>
       </CardContent>
     </Card>
   )
 }
+
+// Shared column tracks so the header and every row line up at all widths.
+// Mobile: Time | SoC | Solar | Battery | Grid | Load (single line, no wrap).
+// Desktop adds Temp and the date in the first column.
+const CONSOLE_GRID =
+  'grid grid-cols-[2.1fr_1.75fr_3.35fr_3.85fr_3.45fr_3.15fr] items-center gap-x-1 sm:grid-cols-[9.5rem_2.75rem_3.25rem_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.05fr)_minmax(0,1fr)] sm:gap-x-3'
 
 function ConsoleRow({
   reading,
@@ -94,111 +108,122 @@ function ConsoleRow({
   isLatest: boolean
 }) {
   const d = reading.data
-  const soc =
-    d.battery_soc !== undefined ? d.battery_soc.toFixed(0) + '%' : '?'
-  const temp =
-    d.bms_temperature !== undefined
-      ? d.bms_temperature.toFixed(0) + '°C'
-      : '?°C'
+  const hasSoc = d.battery_soc !== undefined
+  const hasTemp = d.bms_temperature !== undefined
+  const hasPv = d.ppv1 !== undefined || d.ppv2 !== undefined
   const pvTotal = (d.ppv1 || 0) + (d.ppv2 || 0)
 
   const battPower = d.pbattery || 0
   const battCurrent = d.ibattery || 0
+  const hasGrid = d.ac_active_power !== undefined
   const gridPower = d.ac_active_power || 0
+  const hasLoad = d.total_load_power !== undefined
   const loadPower = d.total_load_power || 0
 
   let battNode: React.ReactNode
   if (d.ibattery !== undefined && Math.abs(battCurrent) > 0.5) {
     if (battCurrent > 0) {
       battNode = (
-        <>
-          <span aria-hidden>⬇️</span> Discharge{' '}
-          <span className="font-medium text-orange-400">
-            {fmtW(Math.abs(battPower))}W
-          </span>
-        </>
+        <span
+          className="font-medium text-orange-400"
+          title={`Discharging ${fmtW(Math.abs(battPower))} W`}
+        >
+          ↓{fmtW(Math.abs(battPower))}W
+        </span>
       )
     } else {
       battNode = (
-        <>
-          <span aria-hidden>⬆️</span> Charge{' '}
-          <span className="font-medium text-emerald-400">
-            {fmtW(Math.abs(battPower))}W
-          </span>
-        </>
+        <span
+          className="font-medium text-emerald-400"
+          title={`Charging ${fmtW(Math.abs(battPower))} W`}
+        >
+          ↑{fmtW(Math.abs(battPower))}W
+        </span>
       )
     }
   } else if (d.pbattery !== undefined) {
-    battNode = (
-      <>
-        <span aria-hidden>⏸</span> Idle
-      </>
-    )
+    battNode = <span className="text-zinc-500">Idle</span>
   } else {
-    battNode = <span className="text-zinc-500">? Battery</span>
+    battNode = <span className="text-zinc-500">?</span>
   }
 
   let gridNode: React.ReactNode
-  if (d.ac_active_power !== undefined) {
-    if (gridPower > 0) {
-      gridNode = (
-        <>
-          <span aria-hidden>↗️</span> Export{' '}
-          <span className="font-medium text-sky-400">
-            +{fmtW(gridPower)}W
-          </span>
-        </>
-      )
-    } else if (gridPower < 0) {
-      gridNode = (
-        <>
-          <span aria-hidden>↙️</span> Import{' '}
-          <span className="font-medium text-violet-300">
-            {fmtW(Math.abs(gridPower))}W
-          </span>
-        </>
-      )
-    } else {
-      gridNode = (
-        <>
-          <span aria-hidden>↗️</span> Grid{' '}
-          <span className="font-medium text-zinc-300">0W</span>
-        </>
-      )
-    }
+  if (!hasGrid) {
+    gridNode = <span className="text-zinc-500">?</span>
+  } else if (gridPower > 0) {
+    gridNode = (
+      <span
+        className="font-medium text-sky-400"
+        title={`Exporting ${fmtW(gridPower)} W`}
+      >
+        ↗{fmtW(gridPower)}W
+      </span>
+    )
+  } else if (gridPower < 0) {
+    gridNode = (
+      <span
+        className="font-medium text-violet-300"
+        title={`Importing ${fmtW(Math.abs(gridPower))} W`}
+      >
+        ↙{fmtW(Math.abs(gridPower))}W
+      </span>
+    )
   } else {
-    gridNode = <span className="text-zinc-500">? Grid</span>
+    gridNode = <span className="font-medium text-zinc-300">0W</span>
   }
 
   return (
     <div
       className={cn(
-        'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-white/[0.06] px-4 py-1.5 font-mono text-[12.5px] leading-5 text-zinc-300 transition-colors last:border-b-0 hover:bg-white/[0.04]',
+        CONSOLE_GRID,
+        'border-b border-white/[0.06] px-2.5 py-1.5 font-mono text-[10.5px] leading-5 text-zinc-300 transition-colors last:border-b-0 hover:bg-white/[0.04] min-[360px]:text-[11px] sm:px-4 sm:text-xs',
         isLatest && 'bg-white/[0.035]',
       )}
     >
-      <span className="shrink-0 tabular-nums text-zinc-500">
-        <span className="hidden text-zinc-600 sm:inline">
+      <span className="whitespace-nowrap tabular-nums text-zinc-500">
+        <span className="sm:hidden">{reading.timestamp.slice(0, 5)}</span>
+        <span className="hidden sm:inline">
           {reading.date ? reading.date + ' ' : ''}
+          {reading.timestamp}
         </span>
-        {reading.timestamp}
       </span>
-      <span className="whitespace-nowrap">
-        <span aria-hidden>🔋</span>{' '}
-        <span className="font-medium text-emerald-400">{soc}</span>{' '}
-        <span className="text-zinc-500">{temp}</span>
+      <span
+        className={cn(
+          'text-right whitespace-nowrap tabular-nums',
+          hasSoc ? 'font-medium text-emerald-400' : 'text-zinc-500',
+        )}
+      >
+        {hasSoc ? `${d.battery_soc!.toFixed(0)}%` : '?'}
       </span>
-      <span className="whitespace-nowrap">
-        <span aria-hidden>☀️</span> PV{' '}
-        <span className="font-medium text-amber-400">{fmtW(pvTotal)}W</span>
+      <span
+        className={cn(
+          'hidden text-right whitespace-nowrap tabular-nums sm:block',
+          hasTemp ? 'text-zinc-400' : 'text-zinc-500',
+        )}
+      >
+        {hasTemp ? `${d.bms_temperature!.toFixed(0)}°C` : '?°C'}
       </span>
-      <span className="whitespace-nowrap">{battNode}</span>
-      <span className="whitespace-nowrap">{gridNode}</span>
-      <span className="whitespace-nowrap">
-        <span aria-hidden>🏠</span>{' '}
-        <span className="font-medium text-fuchsia-300">
-          {fmtW(loadPower)}W
-        </span>
+      <span
+        className={cn(
+          'text-right whitespace-nowrap tabular-nums',
+          hasPv ? 'font-medium text-amber-400' : 'text-zinc-500',
+        )}
+      >
+        {hasPv ? `${fmtW(pvTotal)}W` : '?'}
+      </span>
+      <span className="text-right whitespace-nowrap tabular-nums">
+        {battNode}
+      </span>
+      <span className="text-right whitespace-nowrap tabular-nums">
+        {gridNode}
+      </span>
+      <span
+        className={cn(
+          'text-right whitespace-nowrap tabular-nums',
+          hasLoad ? 'font-medium text-fuchsia-300' : 'text-zinc-500',
+        )}
+      >
+        {hasLoad ? `${fmtW(loadPower)}W` : '?'}
       </span>
     </div>
   )
@@ -302,6 +327,25 @@ function ConsolePanel({
         onScroll={handleScroll}
         className="console-scroll h-[360px] overflow-y-auto sm:h-[440px] lg:h-[500px]"
       >
+        {readings.length > 0 && (
+          <div
+            className={cn(
+              CONSOLE_GRID,
+              'sticky top-0 z-10 border-b border-white/10 bg-zinc-950/95 px-2.5 py-2 text-[10px] font-medium tracking-wider text-zinc-500 uppercase backdrop-blur sm:px-4',
+            )}
+          >
+            <span>
+              <span className="sm:hidden">Time</span>
+              <span className="hidden sm:inline">Date / time</span>
+            </span>
+            <span className="text-right">SoC</span>
+            <span className="hidden text-right sm:block">Temp</span>
+            <span className="text-right">Solar</span>
+            <span className="text-right">Battery</span>
+            <span className="text-right">Grid</span>
+            <span className="text-right">Load</span>
+          </div>
+        )}
         {readings.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-zinc-500">
             {paused ? (
@@ -338,11 +382,8 @@ function ConsolePanel({
       </div>
 
       {latest && (
-        <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 font-mono text-[11px] text-zinc-500">
-          <span>
-            {readings.length} of last {Math.min(readings.length, 1000)} recorded
-            updates
-          </span>
+        <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 font-mono text-[11px] text-zinc-500 sm:px-4">
+          <span>Showing {readings.length} updates</span>
           <span>latest {latest.timestamp}</span>
         </div>
       )}
@@ -432,7 +473,7 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
             </>
           }
         >
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
               style={{ width: `${socPct}%` }}
@@ -467,22 +508,22 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
           accent="bg-fuchsia-500/15 text-fuchsia-500 dark:text-fuchsia-400"
           value={load !== undefined ? fmtW(load) : '—'}
           unit="W"
-          footer="Estimated from energy balance"
+          footer="From energy balance"
         />
       </section>
 
       <section aria-label="Today's energy">
         <Card className="py-0">
           <CardContent className="grid grid-cols-1 divide-y divide-border p-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="flex items-center gap-3 px-5 py-4">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-500 dark:text-amber-400">
+            <div className="flex items-center gap-3 px-4 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-500/15 text-amber-500 dark:text-amber-400">
                 <Sun className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   Solar generated today
                 </p>
-                <p className="text-lg font-semibold tabular-nums">
+                <p className="text-base font-semibold tabular-nums">
                   {pvEnergyDay !== undefined ? fmtKwh(pvEnergyDay) : '—'}
                   <span className="ml-1 text-xs font-normal text-muted-foreground">
                     kWh
@@ -490,15 +531,15 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 px-5 py-4">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500 dark:text-emerald-400">
+            <div className="flex items-center gap-3 px-4 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-400">
                 <ArrowDownToLine className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   Battery charged today
                 </p>
-                <p className="text-lg font-semibold tabular-nums">
+                <p className="text-base font-semibold tabular-nums">
                   {chargeDay !== undefined ? fmtKwh(chargeDay) : '—'}
                   <span className="ml-1 text-xs font-normal text-muted-foreground">
                     kWh
@@ -506,15 +547,15 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 px-5 py-4">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-orange-500/15 text-orange-500 dark:text-orange-400">
+            <div className="flex items-center gap-3 px-4 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-orange-500/15 text-orange-500 dark:text-orange-400">
                 <ArrowUpFromLine className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   Battery discharged today
                 </p>
-                <p className="text-lg font-semibold tabular-nums">
+                <p className="text-base font-semibold tabular-nums">
                   {dischargeDay !== undefined ? fmtKwh(dischargeDay) : '—'}
                   <span className="ml-1 text-xs font-normal text-muted-foreground">
                     kWh
