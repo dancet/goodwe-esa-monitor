@@ -130,6 +130,20 @@
     @apply font-sans;
     }
 
+  @keyframes energy-flow {
+    to {
+      stroke-dashoffset: -24;
+    }
+  }
+  .energy-flow-dash {
+    animation: energy-flow linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .energy-flow-dash {
+      animation: none;
+    }
+  }
+
   /* Slim scrollbars for the console log */
   .console-scroll {
     scrollbar-width: thin;

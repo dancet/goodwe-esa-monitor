@@ -13,6 +13,7 @@ import {
   Terminal,
   WifiOff,
 } from 'lucide-react'
+import { EnergyFlowCard } from '@/components/EnergyFlowCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -443,127 +444,146 @@ export function Dashboard({ readings, connected, paused }: DashboardProps) {
       </div>
 
       <section
-        aria-label="Current readings"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Current overview"
+        className="grid grid-cols-1 gap-4 xl:grid-cols-12"
       >
-        <StatCard
-          label="Solar"
-          icon={<Sun className="size-4" />}
-          accent="bg-amber-500/15 text-amber-500 dark:text-amber-400"
-          value={pvTotal !== undefined ? fmtW(pvTotal) : '—'}
-          unit="W"
-          footer={
-            ppv1 !== undefined || ppv2 !== undefined
-              ? `PV1 ${fmtW(ppv1 ?? 0)} W · PV2 ${fmtW(ppv2 ?? 0)} W`
-              : 'Waiting for PV data'
-          }
-        />
+        <div className="xl:col-span-6">
+          <EnergyFlowCard
+            pv={pvTotal}
+            pbattery={pbattery}
+            ibattery={ibattery}
+            soc={soc}
+            grid={grid}
+            load={load}
+            paused={paused}
+          />
+        </div>
 
-        <StatCard
-          label="Battery"
-          icon={<BatteryCharging className="size-4" />}
-          accent="bg-emerald-500/15 text-emerald-500 dark:text-emerald-400"
-          value={soc !== undefined ? soc.toFixed(0) : '—'}
-          unit="%"
-          footer={
-            <>
-              {temp !== undefined ? `${temp.toFixed(0)}°C · ` : ''}
-              {batteryState}
-            </>
-          }
-        >
-          <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
-              style={{ width: `${socPct}%` }}
+        <div className="flex flex-col gap-4 xl:col-span-6">
+          <div
+            aria-label="Current readings"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+          >
+            <StatCard
+              label="Solar"
+              icon={<Sun className="size-4" />}
+              accent="bg-amber-500/15 text-amber-500 dark:text-amber-400"
+              value={pvTotal !== undefined ? fmtW(pvTotal) : '—'}
+              unit="W"
+              footer={
+                ppv1 !== undefined || ppv2 !== undefined
+                  ? `PV1 ${fmtW(ppv1 ?? 0)} W · PV2 ${fmtW(ppv2 ?? 0)} W`
+                  : 'Waiting for PV data'
+              }
+            />
+
+            <StatCard
+              label="Battery"
+              icon={<BatteryCharging className="size-4" />}
+              accent="bg-emerald-500/15 text-emerald-500 dark:text-emerald-400"
+              value={soc !== undefined ? soc.toFixed(0) : '—'}
+              unit="%"
+              footer={
+                <>
+                  {temp !== undefined ? `${temp.toFixed(0)}°C · ` : ''}
+                  {batteryState}
+                </>
+              }
+            >
+              <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
+                  style={{ width: `${socPct}%` }}
+                />
+              </div>
+            </StatCard>
+
+            <StatCard
+              label="Grid"
+              icon={<ArrowLeftRight className="size-4" />}
+              accent="bg-sky-500/15 text-sky-500 dark:text-sky-400"
+              value={
+                grid !== undefined
+                  ? `${grid > 0 ? '+' : grid < 0 ? '−' : ''}${fmtW(Math.abs(grid))}`
+                  : '—'
+              }
+              unit="W"
+              footer={
+                grid === undefined
+                  ? 'Waiting for grid data'
+                  : grid > 0
+                    ? 'Exporting to grid'
+                    : grid < 0
+                      ? 'Importing from grid'
+                      : 'Not exchanging power'
+              }
+            />
+
+            <StatCard
+              label="House load"
+              icon={<House className="size-4" />}
+              accent="bg-fuchsia-500/15 text-fuchsia-500 dark:text-fuchsia-400"
+              value={load !== undefined ? fmtW(load) : '—'}
+              unit="W"
+              footer="From energy balance"
             />
           </div>
-        </StatCard>
 
-        <StatCard
-          label="Grid"
-          icon={<ArrowLeftRight className="size-4" />}
-          accent="bg-sky-500/15 text-sky-500 dark:text-sky-400"
-          value={
-            grid !== undefined
-              ? `${grid > 0 ? '+' : grid < 0 ? '−' : ''}${fmtW(Math.abs(grid))}`
-              : '—'
-          }
-          unit="W"
-          footer={
-            grid === undefined
-              ? 'Waiting for grid data'
-              : grid > 0
-                ? 'Exporting to grid'
-                : grid < 0
-                  ? 'Importing from grid'
-                  : 'Not exchanging power'
-          }
-        />
-
-        <StatCard
-          label="House load"
-          icon={<House className="size-4" />}
-          accent="bg-fuchsia-500/15 text-fuchsia-500 dark:text-fuchsia-400"
-          value={load !== undefined ? fmtW(load) : '—'}
-          unit="W"
-          footer="From energy balance"
-        />
-      </section>
-
-      <section aria-label="Today's energy">
-        <Card className="py-0">
-          <CardContent className="grid grid-cols-1 divide-y divide-border p-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="flex items-center gap-3 px-4 py-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-500/15 text-amber-500 dark:text-amber-400">
-                <Sun className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] text-muted-foreground">
-                  Solar generated today
-                </p>
-                <p className="text-base font-semibold tabular-nums">
-                  {pvEnergyDay !== undefined ? fmtKwh(pvEnergyDay) : '—'}
-                  <span className="ml-1 text-xs font-normal text-muted-foreground">
-                    kWh
+          <div aria-label="Today's energy">
+            <Card className="py-0">
+              <CardContent className="grid grid-cols-1 divide-y divide-border p-0 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-500/15 text-amber-500 dark:text-amber-400">
+                    <Sun className="size-4" />
                   </span>
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 px-4 py-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-400">
-                <ArrowDownToLine className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] text-muted-foreground">
-                  Battery charged today
-                </p>
-                <p className="text-base font-semibold tabular-nums">
-                  {chargeDay !== undefined ? fmtKwh(chargeDay) : '—'}
-                  <span className="ml-1 text-xs font-normal text-muted-foreground">
-                    kWh
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-muted-foreground">
+                      Solar generated today
+                    </p>
+                    <p className="text-base font-semibold tabular-nums">
+                      {pvEnergyDay !== undefined ? fmtKwh(pvEnergyDay) : '—'}
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        kWh
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-400">
+                    <ArrowDownToLine className="size-4" />
                   </span>
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 px-4 py-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-orange-500/15 text-orange-500 dark:text-orange-400">
-                <ArrowUpFromLine className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] text-muted-foreground">
-                  Battery discharged today
-                </p>
-                <p className="text-base font-semibold tabular-nums">
-                  {dischargeDay !== undefined ? fmtKwh(dischargeDay) : '—'}
-                  <span className="ml-1 text-xs font-normal text-muted-foreground">
-                    kWh
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-muted-foreground">
+                      Battery charged today
+                    </p>
+                    <p className="text-base font-semibold tabular-nums">
+                      {chargeDay !== undefined ? fmtKwh(chargeDay) : '—'}
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        kWh
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-orange-500/15 text-orange-500 dark:text-orange-400">
+                    <ArrowUpFromLine className="size-4" />
                   </span>
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-muted-foreground">
+                      Battery discharged today
+                    </p>
+                    <p className="text-base font-semibold tabular-nums">
+                      {dischargeDay !== undefined ? fmtKwh(dischargeDay) : '—'}
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        kWh
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </section>
 
       <section aria-label="Live updates">
